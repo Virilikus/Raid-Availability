@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Raid Availability</title>
+<meta name="claude:search" content="A shared weekly availability sheet for a World of Warcraft raid team. Raiders enter their character name, role and class, then pick a start and end time for each night they can raid. Results tabs show a heatmap of the best raid start times and each player's earliest start per day. Similar to When2meet or a guild raid scheduler.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f3ec;--card:#fffdf8;--text:#2a2118;--muted:#7a6d5c;--line:#dcd2bf;--accent:#8a5a12;--yes:#3f9b4f;--maybe:#d7a62b;--no:#ece5d5;--heat:176,112,20;--good:#2f8a43;--btn:#8a5a12;--btntext:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17130e;--card:#221c14;--text:#eee4d0;--muted:#a69882;--line:#3b3224;--accent:#f0b94a;--yes:#4fb561;--maybe:#c9962a;--no:#2d2619;--heat:240,185,74;--good:#5fd073;--btn:#d9a23a;--btntext:#1b1408;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17130e;--card:#221c14;--text:#eee4d0;--muted:#a69882;--line:#3b3224;--accent:#f0b94a;--yes:#4fb561;--maybe:#c9962a;--no:#2d2619;--heat:240,185,74;--good:#5fd073;--btn:#d9a23a;--btntext:#1b1408;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:18px 14px 40px}
+h1{font:700 26px/1.2 Georgia,"Times New Roman",serif;margin:4px 0 2px;color:var(--accent)}
+.sub{color:var(--muted);margin:0 0 14px}
+.tznote{color:var(--muted);font-size:clamp(32px,9vw,60px);line-height:1.1;margin:0 0 18px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.tab{flex:1 1 110px;padding:9px 4px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--btn);color:var(--btntext);border-color:var(--btn)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:3px;text-transform:uppercase;letter-spacing:.04em}
+input,select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);min-width:0}
+.grow{flex:1;min-width:150px}.grow input,.grow select{width:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:10px 0}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:5px;border:1px solid var(--line)}
+.scroll{overflow-x:auto}
+.grid{display:grid;grid-template-columns:70px repeat(7,minmax(38px,1fr));gap:3px;min-width:400px}
+.dh{background:none;border:0;color:var(--text);font:600 13px inherit;padding:6px 0;border-radius:6px;text-align:center}
+.tl{font-size:12px;color:var(--muted);align-self:center;text-align:right;padding-right:4px}
+.cell{height:28px;border-radius:6px;background:var(--no);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.heat small{font-weight:500;opacity:.75;margin-left:2px}
+.ok{outline:2px solid var(--good);outline-offset:-2px}
+.dayrow{display:grid;grid-template-columns:48px 1fr 22px 1fr;gap:8px;align-items:center;margin:8px 0}
+.dayrow b{font-size:14px}.dayrow span{color:var(--muted);text-align:center;font-size:13px}
+.dayrow select{width:100%}
+.apply{background:var(--no);border-radius:10px;padding:10px;margin:12px 0 6px}
+.apply .dayrow{grid-template-columns:1fr 22px 1fr;margin:6px 0 8px}
+.btn{font:inherit;font-weight:700;padding:10px 16px;border:0;border-radius:8px;background:var(--btn);color:var(--btntext);cursor:pointer}
+.btn.alt{background:var(--card);color:var(--text);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+.status{font-size:13px;color:var(--muted);margin-top:8px;min-height:18px}
+.note{font-size:13px;background:var(--no);border-radius:8px;padding:8px 10px;margin-bottom:12px}
+ol.top{margin:6px 0 0;padding-left:20px}ol.top li{margin:5px 0}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--no);border:1px solid var(--line);margin-left:6px;color:var(--muted)}
+.who{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.who:last-child{border:0}
+.x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:13px}
+textarea{width:100%;height:150px;margin-top:8px;font:13px/1.4 ui-monospace,Menlo,monospace;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px}
+table{border-collapse:separate;border-spacing:0;width:100%;min-width:560px;font-size:13px}
+th,td{padding:9px 6px;text-align:center;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+th:first-child,.pn{text-align:left;position:sticky;left:0;background:var(--card)}
+.pn{font-weight:600;white-space:nowrap}
+.e1{color:var(--yes);font-weight:700}.e2{color:var(--maybe);font-weight:700}.e0{color:var(--muted)}
+.en{color:#e0443e;white-space:nowrap}
+.tg{display:flex;flex-direction:column;gap:6px}
+.tc{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);min-width:0}
+.tc h4{margin:0;font-size:14px;line-height:1.6;flex:0 0 108px;display:flex;justify-content:space-between;gap:6px;padding-right:10px;border-right:1px solid var(--line)}
+.tc h4 span{color:var(--muted);font-weight:600}
+.tc .n{font-size:13px;line-height:1.6;white-space:nowrap}
+.tc .names{flex:1;display:flex;flex-wrap:wrap;gap:0 16px;min-width:0}
+.tc.empty{opacity:.55}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>⚔️ Raid Availability</h1>
+<p class="sub">Tell us when you can raid each night.</p>
+<p class="tznote">All times are <b id="tz"></b>.</p>
+<div class="tabs" role="tablist">
+  <button class="tab" role="tab" id="t-mine" aria-selected="true">My availability</button>
+  <button class="tab" role="tab" id="t-all" aria-selected="false">Raid results</button>
+  <button class="tab" role="tab" id="t-ply" aria-selected="false">By player</button>
+  <button class="tab" role="tab" id="t-tim" aria-selected="false">By start time</button>
+</div>
+
+<section id="mine">
+  <div class="note hide" id="offline">This page isn’t connected to the raid Google Sheet yet, so saving is off. You can still fill this in and use “Copy as text” to send it to your raid leader.</div>
+  <div class="card">
+    <div class="row">
+      <div class="grow"><label for="nm">Character name</label><input id="nm" maxlength="40" placeholder="e.g. Thrallmar"></div>
+      <div class="grow"><label for="rl">Role</label><select id="rl"><option value="">Select role…</option><option>Melee DPS</option><option>Ranged DPS</option><option>Tank</option><option>Healer</option></select></div>
+      <div class="grow"><label for="cls">Class</label><select id="cls"><option value="">Select class…</option><option>Druid</option><option>Hunter</option><option>Mage</option><option>Paladin</option><option>Priest</option><option>Rogue</option><option>Shaman</option><option>Warlock</option><option>Warrior</option></select></div>
+    </div>
+  </div>
+  <div class="card">
+    <b>When can you raid?</b>
+    <p class="status" style="margin-top:4px">Pick the earliest you can start and the latest you can stay each night. Leave a day on “Not available” if you can’t raid.</p>
+    <div class="apply">
+      <label>Same every night</label>
+      <div class="dayrow"><select id="ts"></select><span>to</span><select id="te"></select></div>
+      <button class="btn alt" id="ap">Apply to all days</button>
+    </div>
+    <div id="days"></div>
+  </div>
+  <div class="row">
+    <button class="btn" id="save">Save my availability</button>
+    <button class="btn alt" id="copy">Copy as text</button>
+  </div>
+  <div class="status" id="st"></div>
+  <textarea id="ta" class="hide" readonly></textarea>
+</section>
+
+<section id="all" class="hide">
+  <div class="card">
+    <div class="row" style="align-items:end">
+      <div><label for="need">Raiders needed</label><input id="need" type="number" min="1" max="40" value="20" style="width:90px"></div>
+      <div class="status" id="sum" style="margin:0 0 8px"></div>
+    </div>
+    <div class="legend">
+      <span>Number = raiders available to start at that time. Green outline = enough raiders to go.</span>
+    </div>
+    <div class="scroll"><div class="grid" id="rg"></div></div>
+  </div>
+  <div class="card"><b>Best start times</b><ol class="top" id="top"></ol></div>
+  <div class="card"><b>Responses</b><div id="who"></div></div>
+</section>
+
+<section id="ply" class="hide">
+  <div class="card">
+    <div class="legend"><span><i class="sw" style="background:var(--yes)"></i>Start time</span><span><i class="sw" style="background:#e0443e"></i>End time</span><span><i class="sw" style="background:var(--maybe)"></i>Only if needed (older entries)</span><span>— = unavailable</span></div>
+    <div class="scroll"><table id="ptab"></table></div>
+    <div class="status" id="pempty">Nobody has submitted yet.</div>
+  </div>
+</section>
+
+<section id="tim" class="hide">
+  <div class="card">
+    <div class="grow" style="max-width:260px"><label for="dsel">Day</label><select id="dsel"></select></div>
+    <div class="legend"><span>Each player is listed once, at the earliest time they can start that day. Names in yellow italics are “if needed” entries from older submissions.</span></div>
+    <div class="tg" id="tgrid"></div>
+    <div class="status" id="tempty">Nobody has submitted yet.</div>
+  </div>
+</section>
+</main>
+
+<script>
+const TZ_LABEL="Server Time";
+/* Paste your Google Apps Script web app URL (ends in /exec) between the quotes: */
+const SHEET_URL="https://script.google.com/macros/s/AKfycbwR9Rt7d-LTdELRh_MhcW8HwuHjUQt8YBcVS3LV_F4gvy2rRdTtZxyEK1y7I5v9jDe2/exec";
+const DAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const FULL=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const HOURS=[];for(let h=18;h<=24;h+=0.5)HOURS.push(h);   /* 6:00 PM to 12:00 AM slots */
+const N=7*HOURS.length;
+const fmt=h=>{const hh=Math.floor(h)%24;return (hh%12||12)+":"+(h%1?"30":"00")+" "+(hh>=12?"PM":"AM");};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const CLS={Druid:"#ff7d0a",Hunter:"#abd473",Mage:"#69ccf0",Paladin:"#f58cba",Priest:"#ffffff",Rogue:"#fff569",Shaman:"#0070de",Warlock:"#9482c9",Warrior:"#c79c6e"};
+function dot(c){const s=document.createElement("i");s.className="sw";s.style.cssText="background:"+(CLS[c]||"transparent")+";margin:0 6px 0 0";return s;}
+$("tz").textContent=TZ_LABEL;
+
+let rows=[], db=null, myId=null, isOwner=false;
+
+/* ---------- my availability: start/end dropdowns ---------- */
+const opt=(v,t)=>{const o=document.createElement("option");o.value=v;o.textContent=t;return o;};
+function fillStart(sel){sel.innerHTML="";sel.appendChild(opt("","Not available"));for(let h=18;h<=20.5;h+=0.5)sel.appendChild(opt(h,fmt(h)));}
+function fillEnd(sel,s,keep){
+  sel.innerHTML="";
+  if(s===""){sel.appendChild(opt("","—"));sel.disabled=true;return;}
+  sel.disabled=false;
+  for(let h=23;h<=24.5;h+=0.5)sel.appendChild(opt(h,fmt(h)));
+  const ok=keep!=null&&keep!==""&&[...sel.options].some(o=>+o.value===+keep);
+  sel.value=ok?String(keep):"23";
+}
+const SS=[],EE=[];
+function buildMine(){
+  const box=$("days");box.innerHTML="";
+  DAYS.forEach((d,i)=>{
+    const r=document.createElement("div");r.className="dayrow";
+    const b=document.createElement("b");b.textContent=d;
+    const s=document.createElement("select"),e=document.createElement("select"),m=document.createElement("span");m.textContent="to";
+    fillStart(s);fillEnd(e,"");
+    s.onchange=()=>fillEnd(e,s.value,e.value);
+    SS[i]=s;EE[i]=e;
+    r.append(b,s,m,e);box.appendChild(r);
+  });
+  fillStart($("ts"));fillEnd($("te"),"");
+  $("ts").value="19";fillEnd($("te"),"19","23");
+}
+$("ts").onchange=()=>fillEnd($("te"),$("ts").value,$("te").value);
+$("ap").onclick=()=>{DAYS.forEach((d,i)=>{SS[i].value=$("ts").value;fillEnd(EE[i],SS[i].value,$("te").value);});};
+
+function getWin(){return DAYS.map((d,i)=>SS[i].value===""?null:{s:+SS[i].value,e:+EE[i].value});}
+function setWin(w){w.forEach((x,i)=>{if(!x){SS[i].value="";fillEnd(EE[i],"");}else{SS[i].value=String(x.s);fillEnd(EE[i],String(x.s),String(x.e));}});}
+const encWin=w=>w.map(x=>x?x.s+"-"+x.e:"").join(",");
+function parseWin(str){
+  const a=String(str||"").split(",").slice(0,7).map(x=>{const m=x.split("-");return x&&m.length===2&&isFinite(m[0])&&isFinite(m[1])?{s:+m[0],e:+m[1]}:null;});
+  while(a.length<7)a.push(null);return a;
+}
+
+/* turn a saved record into a slot grid (1 = can start, 2 = if needed) */
+function gridOf(p){
+  const g=new Array(N).fill(0);
+  if(typeof p.win==="string"){
+    parseWin(p.win).forEach((x,d)=>{if(!x)return;HOURS.forEach((h,r)=>{if(h>=x.s&&h+0.5<=x.e+1e-9)g[r*7+d]=1;});});
+    return g;
+  }
+  const val=c=>c==="1"?1:c==="2"?2:0,a=String(p.grid||"").split("");
+  if(p.v>=2){a.forEach((c,i)=>{if(i<84)g[i]=val(c);});return g;}   /* half-hour grid from 6 PM */
+  a.forEach((c,i)=>{const r=Math.floor(i/7),d=i%7,h=12+r;if(h>=18&&h<=23)g[(h-18)*2*7+d]=val(c);});   /* oldest hourly grid from 12 PM */
+  return g;
+}
+
+/* ---------- copy as text ---------- */
+$("copy").onclick=()=>{
+  const nm=$("nm").value.trim()||"(no name)",c=$("cls").value,w=getWin();
+  const lines=[`${nm} (${c?c+" ":""}${$("rl").value}) — raid availability, ${TZ_LABEL}`];
+  DAYS.forEach((d,i)=>lines.push(`${d}: ${w[i]?fmt(w[i].s)+" – "+fmt(w[i].e):"Not available"}`));
+  const txt=lines.join("\n"),ta=$("ta");
+  ta.value=txt;ta.classList.remove("hide");ta.select();
+  let ok=false;try{ok=document.execCommand("copy");}catch(e){}
+  if(navigator.clipboard){navigator.clipboard.writeText(txt).then(()=>{$("st").textContent="Copied. Paste it to your raid leader.";}).catch(()=>{});}
+  $("st").textContent=ok?"Copied. Paste it to your raid leader.":"Select the text below and copy it.";
+};
+
+/* ---------- save ---------- */
+$("save").onclick=async()=>{
+  const nm=$("nm").value.trim(),st=$("st");
+  if(!nm){st.textContent="Add your character name first.";$("nm").focus();return;}
+  if(!$("cls").value){st.textContent="Pick your class first.";$("cls").focus();return;}
+  if(!$("rl").value){st.textContent="Pick your role first.";$("rl").focus();return;}
+  const w=getWin();
+  if(!w.some(Boolean)){st.textContent="Pick a start and end time for at least one day.";return;}
+  if(!SHEET_URL){st.textContent="Saving isn’t set up yet. Use “Copy as text” instead.";return;}
+  $("save").disabled=true;st.textContent="Saving…";
+  try{
+    const days=w.map(x=>x?fmt(x.s)+" – "+fmt(x.e):"");
+    const res=await fetch(SHEET_URL,{method:"POST",body:JSON.stringify({name:nm,cls:$("cls").value,role:$("rl").value,win:encWin(w),days})});
+    const j=await res.json();if(!j.ok)throw new Error(j.error||"The sheet didn’t accept it");
+    st.textContent="Saved! You can come back and change this any time.";
+    loadRows();
+  }catch(e){st.textContent="Couldn’t save: "+((e&&e.message)||"unknown error")+". Try “Copy as text” instead.";}
+  $("save").disabled=false;
+};
+
+/* ---------- results ---------- */
+const rg=$("rg");
+function renderResults(){
+  const need=Math.max(1,+$("need").value||20);
+  const yes=new Array(N).fill(0),mb=new Array(N).fill(0),who=Array.from({length:N},()=>[]),roles=Array.from({length:N},()=>({Tank:0,Healer:0,"Melee DPS":0,"Ranged DPS":0,DPS:0}));
+  rows.forEach(p=>{const g=gridOf(p);g.forEach((v,i)=>{
+    if(v===1){yes[i]++;who[i].push(p.name+(p.cls?" ("+p.cls+")":""));if(roles[i][p.role]!==undefined)roles[i][p.role]++;}
+    else if(v===2){mb[i]++;who[i].push(p.name+(p.cls?" ("+p.cls+")":"")+" (if needed)");}
+  });});
+  const max=Math.max(1,...yes.map((y,i)=>y+mb[i]*0.5));
+  rg.innerHTML="<div></div>"+DAYS.map(d=>`<div class="dh">${d}</div>`).join("");
+  HOURS.forEach((h,r)=>{
+    rg.insertAdjacentHTML("beforeend",`<div class="tl">${fmt(h)}</div>`);
+    for(let d=0;d<7;d++){
+      const i=r*7+d,s=yes[i]+mb[i]*0.5,a=s?(0.12+0.78*s/max).toFixed(2):0;
+      const txt=(yes[i]||mb[i])?`${yes[i]}${mb[i]?`<small>+${mb[i]}</small>`:""}`:"";
+      rg.insertAdjacentHTML("beforeend",`<div class="cell heat${yes[i]>=need?" ok":""}" style="${a?`background:rgba(var(--heat),${a})`:""}" title="${esc(FULL[d]+" "+fmt(HOURS[r])+"\n"+(who[i].join(", ")||"Nobody yet"))}">${txt}</div>`);
+    }
+  });
+  const slots=[];for(let i=0;i<N;i++)if(yes[i]+mb[i])slots.push(i);
+  slots.sort((a,b)=>(yes[b]+mb[b])-(yes[a]+mb[a])||yes[b]-yes[a]);
+  const top=$("top");top.innerHTML="";
+  if(!slots.length)top.innerHTML="<li style='list-style:none;margin-left:-20px;color:var(--muted)'>No responses yet.</li>";
+  slots.slice(0,6).forEach(i=>{
+    const d=i%7,r=Math.floor(i/7),R=roles[i];
+    top.insertAdjacentHTML("beforeend",`<li><b>${FULL[d]} ${fmt(HOURS[r])}</b> — ${yes[i]} ready${mb[i]?` + ${mb[i]} if needed`:""}<span class="pill">${R.Tank}T · ${R.Healer}H · ${R["Melee DPS"]}M · ${R["Ranged DPS"]}R${R.DPS?` · ${R.DPS}D`:""}</span>${yes[i]>=need?'<span class="pill" style="color:var(--good)">full roster</span>':""}</li>`);
+  });
+  $("sum").textContent=`${rows.length} raider${rows.length===1?"":"s"} responded`;
+  const w=$("who");w.innerHTML="";
+  if(!rows.length)w.innerHTML="<div class='status'>Nobody has submitted yet.</div>";
+  rows.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name))).forEach(p=>{
+    const div=document.createElement("div");div.className="who";
+    const l=document.createElement("span");l.textContent=p.name;
+    const pill=document.createElement("span");pill.className="pill";pill.textContent=(p.cls?p.cls+" · ":"")+p.role;if(p.cls)l.prepend(dot(p.cls));l.appendChild(pill);
+    div.appendChild(l);
+    if(isOwner){const b=document.createElement("button");b.className="x";b.textContent="Remove";
+      b.onclick=()=>{if(b.dataset.s){db.doc("availability/"+p.id).delete().catch(()=>{});}else{b.dataset.s=1;b.textContent="Tap again to confirm";}};
+      div.appendChild(b);}
+    w.appendChild(div);
+  });
+}
+$("need").addEventListener("input",()=>{renderResults();renderTimes();});
+
+/* ---------- tabs ---------- */
+const TABS={mine:"t-mine",all:"t-all",ply:"t-ply",tim:"t-tim"};
+function tab(which){
+  for(const k in TABS){$(k).classList.toggle("hide",k!==which);$(TABS[k]).setAttribute("aria-selected",k===which);}
+}
+for(const k in TABS)$(TABS[k]).onclick=()=>tab(k);
+
+function renderPlayers(){
+  const t=$("ptab");t.innerHTML="";
+  const hr=document.createElement("tr");
+  ["Player"].concat(DAYS).forEach(h=>{const th=document.createElement("th");th.textContent=h;hr.appendChild(th);});
+  const thead=document.createElement("thead");thead.appendChild(hr);t.appendChild(thead);
+  const tb=document.createElement("tbody");
+  rows.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name))).forEach(p=>{
+    const g=gridOf(p),tr=document.createElement("tr");
+    const n=document.createElement("td");n.className="pn";n.textContent=p.name;
+    const pl=document.createElement("span");pl.className="pill";pl.textContent=(p.cls?p.cls+" · ":"")+p.role;if(p.cls)n.prepend(dot(p.cls));n.appendChild(pl);tr.appendChild(n);
+    for(let d=0;d<7;d++){
+      let r=-1,v=1;
+      for(let k=0;k<HOURS.length;k++){if(g[k*7+d]===1){r=k;break;}}
+      if(r<0){v=2;for(let k=0;k<HOURS.length;k++){if(g[k*7+d]===2){r=k;break;}}}
+      const td=document.createElement("td");
+      if(r>=0){let q=r;for(let k=r;k<HOURS.length;k++)if(g[k*7+d]===v)q=k;td.className="e"+v;const a=document.createElement("div"),b=document.createElement("div");a.textContent=fmt(HOURS[r]);b.className="en";b.textContent=fmt(HOURS[q]+0.5);td.append(a,b);}else{td.textContent="—";td.className="e0";}
+      tr.appendChild(td);
+    }
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb);
+  $("pempty").classList.toggle("hide",rows.length>0);
+}
+
+const dsel=$("dsel");
+FULL.forEach((n,i)=>dsel.appendChild(opt(i,n)));
+dsel.value=String((new Date().getDay()+6)%7);
+dsel.onchange=renderTimes;
+function renderTimes(){
+  const d=+dsel.value||0,g=$("tgrid");g.innerHTML="";
+  const who=HOURS.map(()=>[]);
+  rows.forEach(p=>{const g=gridOf(p);let r=-1,m=false;for(let k=0;k<HOURS.length;k++)if(g[k*7+d]===1){r=k;break;}if(r<0){for(let k=0;k<HOURS.length;k++)if(g[k*7+d]===2){r=k;m=true;break;}}if(r>=0)who[r].push({n:String(p.name),c:p.cls,rl:p.role,m});});
+  HOURS.forEach((h,r)=>{
+    const card=document.createElement("div");card.className="tc"+(who[r].length?"":" empty");
+    const hd=document.createElement("h4"),t=document.createElement("b"),c=document.createElement("span");
+    t.textContent=fmt(h);c.textContent=who[r].length;hd.append(t,c);card.appendChild(hd);const nm=document.createElement("div");nm.className="names";card.appendChild(nm);
+    if(!who[r].length){const e=document.createElement("div");e.className="n";e.style.color="var(--muted)";e.textContent="—";nm.appendChild(e);}
+    who[r].sort((a,b)=>a.n.localeCompare(b.n)).forEach(x=>{
+      const line=document.createElement("div");line.className="n";
+      if(x.c){const dt=dot(x.c);dt.style.width=dt.style.height="9px";dt.style.margin="0 5px 0 0";dt.style.verticalAlign="0";line.appendChild(dt);}
+      const tx=document.createElement("span");tx.textContent=x.n;if(x.m){tx.style.color="var(--maybe)";tx.style.fontStyle="italic";}
+      line.appendChild(tx);const pl=document.createElement("span");pl.className="pill";pl.textContent=(x.c?x.c+" · ":"")+(x.rl||"");if(pl.textContent)line.appendChild(pl);nm.appendChild(line);
+    });
+    g.appendChild(card);
+  });
+  $("tempty").classList.toggle("hide",rows.length>0);
+}
+
+/* ---------- boot ---------- */
+buildMine();renderResults();renderPlayers();renderTimes();
+async function loadRows(){
+  if(!SHEET_URL)return false;
+  try{
+    const r=await fetch(SHEET_URL),a=await r.json();
+    if(!Array.isArray(a))throw 0;
+    rows=a.map(x=>Object.assign({id:String(x.name).trim().toLowerCase()},x));
+    renderResults();renderPlayers();renderTimes();$("offline").classList.add("hide");return true;
+  }catch(e){$("offline").classList.remove("hide");return false;}
+}
+/* typing a name that is already in the sheet loads that raider's saved entry */
+$("nm").addEventListener("change",()=>{
+  const k=$("nm").value.trim().toLowerCase(),p=rows.find(x=>x.id===k);
+  if(!p||getWin().some(Boolean))return;
+  $("rl").value=p.role||"";$("cls").value=p.cls||"";
+  if(typeof p.win==="string")setWin(parseWin(p.win));
+});
+if(!SHEET_URL)$("offline").classList.remove("hide");
+else{loadRows();setInterval(loadRows,30000);}
+</script>
+</body>
+</html>
