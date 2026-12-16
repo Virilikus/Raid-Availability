@@ -64,6 +64,9 @@ th:first-child,.pn{text-align:left;position:sticky;left:0;background:var(--card)
 .tc .n{font-size:13px;line-height:1.6;white-space:nowrap}
 .tc .names{flex:1;display:flex;flex-wrap:wrap;gap:0 16px;min-width:0}
 .tc.empty{opacity:.55}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--no);border-radius:99px;padding:3px 6px 3px 10px;font-size:13px}
+.chip .x{margin-left:4px;font-size:16px;line-height:1}
 .hide{display:none}
 </style>
 </head>
@@ -77,6 +80,7 @@ th:first-child,.pn{text-align:left;position:sticky;left:0;background:var(--card)
   <button class="tab" role="tab" id="t-all" aria-selected="false">Raid results</button>
   <button class="tab" role="tab" id="t-ply" aria-selected="false">By player</button>
   <button class="tab" role="tab" id="t-tim" aria-selected="false">By start time</button>
+  <button class="tab" role="tab" id="t-pty" aria-selected="false">Party availability</button>
 </div>
 
 <section id="mine">
@@ -135,6 +139,48 @@ th:first-child,.pn{text-align:left;position:sticky;left:0;background:var(--card)
     <div class="legend"><span>Each player is listed once, at the earliest time they can start that day. Names in yellow italics are “if needed” entries from older submissions.</span></div>
     <div class="tg" id="tgrid"></div>
     <div class="status" id="tempty">Nobody has submitted yet.</div>
+  </div>
+</section>
+
+<section id="pty" class="hide">
+  <div class="card">
+    <div class="row" style="align-items:end">
+      <div class="grow"><label for="psel">Party</label><select id="psel"></select></div>
+      <button class="btn alt" id="pnew">New</button>
+      <button class="btn alt" id="pren">Rename</button>
+      <button class="btn alt" id="pdel">Delete</button>
+    </div>
+    <div class="row hide" id="pnamebox" style="margin-top:10px">
+      <input id="pname" maxlength="30" placeholder="Party name" style="flex:1;min-width:170px" autocomplete="off">
+      <button class="btn" id="pok">Create</button>
+      <button class="btn alt" id="pcancel">Cancel</button>
+    </div>
+    <div class="status" id="pmsg"></div>
+  </div>
+  <div class="card">
+    <label for="pin">Add a player to <span id="ptitle"></span></label>
+    <div class="row">
+      <input id="pin" list="pdl" maxlength="40" placeholder="Character name" style="flex:1;min-width:170px" autocomplete="off">
+      <datalist id="pdl"></datalist>
+      <button class="btn" id="padd">Add</button>
+      <button class="btn alt" id="pclr">Clear</button>
+    </div>
+    <div class="status" id="pst"></div>
+    <div class="chips" id="pchips"></div>
+  </div>
+  <div class="card">
+    <b>Add everyone available</b>
+    <div class="row" style="margin-top:8px;align-items:end">
+      <div class="grow"><label for="mday">Day</label><select id="mday"></select></div>
+      <div class="grow"><label for="mtime">Start time</label><select id="mtime"></select></div>
+      <button class="btn" id="madd">Add to party</button>
+    </div>
+    <div class="status" id="mmsg"></div>
+  </div>
+  <div class="card">
+    <b>Earliest shared start each day: <span id="rtitle"></span></b>
+    <div class="legend"><span>The start time (green) is the latest start among the party. The end time (red) is the earliest end among them.</span></div>
+    <div class="tg" id="plist"></div>
   </div>
 </section>
 </main>
@@ -282,7 +328,7 @@ function renderResults(){
 $("need").addEventListener("input",()=>{renderResults();renderTimes();});
 
 /* ---------- tabs ---------- */
-const TABS={mine:"t-mine",all:"t-all",ply:"t-ply",tim:"t-tim"};
+const TABS={mine:"t-mine",all:"t-all",ply:"t-ply",tim:"t-tim",pty:"t-pty"};
 function tab(which){
   for(const k in TABS){$(k).classList.toggle("hide",k!==which);$(TABS[k]).setAttribute("aria-selected",k===which);}
 }
@@ -336,15 +382,207 @@ function renderTimes(){
   $("tempty").classList.toggle("hide",rows.length>0);
 }
 
+let P={sel:"",list:{}};
+try{
+  const j=JSON.parse(localStorage.getItem("parties")||"null");
+  if(j&&j.list&&typeof j.list==="object"){
+    Object.keys(j.list).forEach(k=>{if(Array.isArray(j.list[k]))P.list[k]=j.list[k].filter(x=>typeof x==="string");});
+    P.sel=j.sel;P.seeded=!!j.seeded;
+  }else{
+    const old=JSON.parse(localStorage.getItem("party")||"[]");
+    if(Array.isArray(old)&&old.length)P.list["Party 1"]=old.filter(x=>typeof x==="string");
+  }
+}catch(e){}
+if(!P.seeded){
+  ["Barrow 1","Barrow 2","Barrow 3","Barrow 4","Hyjal 1","Hyjal 2","Onyxia"].forEach(n=>{
+    if(!Object.keys(P.list).some(k=>k.toLowerCase()===n.toLowerCase()))P.list[n]=[];
+  });
+  if(P.list["Party 1"]&&!P.list["Party 1"].length)delete P.list["Party 1"];
+  P.seeded=true;P.sel="";
+}
+if(!Object.keys(P.list).length)P.list["Party 1"]=[];
+if(!P.list[P.sel])P.sel=Object.keys(P.list)[0];
+const localSave=()=>{try{localStorage.setItem("parties",JSON.stringify(P));}catch(e){}};
+let loadedParties=false,pend=0,lastSave=0,renameHint=null,S={},q=Promise.resolve();
+const snap=()=>{const o={};Object.keys(P.list).forEach(k=>{o[k]=P.list[k].join(",");});return o;};
+async function runOps(ops){
+  try{
+    for(const o of ops){
+      const r=await fetch(SHEET_URL,{method:"POST",body:JSON.stringify(o)});
+      const j=await r.json();if(!j.ok)throw new Error(j.error||"not saved");
+    }
+  }catch(e){$("pmsg").textContent="Couldn’t save to the shared sheet: "+((e&&e.message)||"error")+". Your change is only on this device.";}
+}
+/* save locally, then push whatever changed to the shared Google Sheet */
+function savePty(){
+  localSave();
+  if(!SHEET_URL)return;
+  if(!loadedParties){$("pmsg").textContent="Not connected to the shared sheet yet, so this change is saved on this device only.";return;}
+  const now=snap(),ops=[];
+  Object.keys(now).forEach(k=>{
+    if(S[k]!==now[k]){
+      const o={action:"party",op:"save",name:k,players:P.list[k]};
+      if(renameHint&&renameHint.to===k&&S[renameHint.from]!==undefined)o.old=renameHint.from;
+      ops.push(o);
+    }
+  });
+  Object.keys(S).forEach(k=>{if(!(k in now)&&!(renameHint&&renameHint.from===k))ops.push({action:"party",op:"delete",name:k});});
+  renameHint=null;S=now;
+  if(!ops.length)return;
+  pend++;
+  q=q.then(()=>runOps(ops)).finally(()=>{pend--;lastSave=Date.now();});
+}
+async function loadParties(){
+  if(!SHEET_URL)return;
+  const t0=Date.now();
+  try{
+    const r=await fetch(SHEET_URL+"?parties=1"),a0=await r.json(),a=a0&&a0.parties;
+    if(!Array.isArray(a))throw 0;
+    if(pend||t0<lastSave)return;
+    const list={};
+    a.forEach(x=>{list[String(x.name)]=String(x.players||"").split(",").map(s=>s.trim()).filter(Boolean);});
+    const sheetSnap={};Object.keys(list).forEach(k=>{sheetSnap[k]=list[k].join(",");});
+    const first=!loadedParties;let migrate=false;
+    if(first){
+      let done="";try{done=localStorage.getItem("partiesMigrated")||"";}catch(e){}
+      if(!done){
+        /* one time: upload parties already built on this device */
+        Object.keys(P.list).forEach(k=>{
+          if(P.list[k].length&&(!(k in list)||!list[k].length)){list[k]=P.list[k].slice();migrate=true;}
+        });
+        try{localStorage.setItem("partiesMigrated","1");}catch(e){}
+      }
+    }
+    if(!Object.keys(list).length)list["Party 1"]=[];
+    const before=JSON.stringify(P.list);
+    P.list=list;if(!P.list[P.sel])P.sel=Object.keys(P.list)[0];
+    S=sheetSnap;loadedParties=true;
+    const changed=first||before!==JSON.stringify(P.list);
+    if(migrate||!Object.keys(sheetSnap).length)savePty();else localSave();
+    if(changed)renderParties();
+  }catch(e){}
+}
+const cur=()=>P.list[P.sel];
+localSave();
+const findRow=n=>rows.find(x=>String(x.name).trim().toLowerCase()===String(n).trim().toLowerCase());
+let nameMode="",delArmed=false;
+
+function renderParties(){
+  const s=$("psel");s.innerHTML="";
+  Object.keys(P.list).forEach(k=>s.appendChild(opt(k,k+" ("+P.list[k].length+")")));
+  s.value=P.sel;delArmed=false;$("pdel").textContent="Delete";renderParty();
+}
+function showName(mode){
+  nameMode=mode;$("pnamebox").classList.remove("hide");
+  $("pname").value=mode==="rename"?P.sel:"";$("pok").textContent=mode==="rename"?"Rename":"Create";
+  $("pmsg").textContent="";$("pname").focus();
+}
+function hideName(){nameMode="";$("pnamebox").classList.add("hide");}
+function applyName(){
+  const v=$("pname").value.trim(),msg=$("pmsg");
+  if(!v){msg.textContent="Type a name first.";return;}
+  const dup=Object.keys(P.list).some(k=>k.toLowerCase()===v.toLowerCase()&&!(nameMode==="rename"&&k===P.sel));
+  if(dup){msg.textContent="A party with that name already exists.";return;}
+  if(nameMode==="new"){P.list[v]=[];P.sel=v;}
+  else{renameHint={from:P.sel,to:v};const o={};Object.keys(P.list).forEach(k=>{o[k===P.sel?v:k]=P.list[k];});P.list=o;P.sel=v;}
+  savePty();hideName();msg.textContent="";renderParties();
+}
+function addPty(){
+  const inp=$("pin"),v=inp.value.trim(),st=$("pst");
+  if(!v)return;
+  const p=findRow(v);
+  if(!p){st.textContent="No response from “"+v+"” yet. Check the spelling.";return;}
+  const nm=String(p.name).trim();
+  if(cur().some(x=>x.toLowerCase()===nm.toLowerCase())){st.textContent=nm+" is already in this party.";return;}
+  cur().push(nm);savePty();inp.value="";st.textContent="";renderParties();
+}
+function renderParty(){
+  $("ptitle").textContent=P.sel;$("rtitle").textContent=P.sel;renderMatch();
+  const dl=$("pdl");dl.innerHTML="";
+  rows.map(p=>String(p.name)).sort((a,b)=>a.localeCompare(b)).forEach(n=>{const o=document.createElement("option");o.value=n;dl.appendChild(o);});
+  const chips=$("pchips");chips.innerHTML="";
+  cur().forEach(n=>{
+    const p=findRow(n),c=document.createElement("span");c.className="chip";
+    if(p&&p.cls)c.appendChild(dot(p.cls));
+    const t=document.createElement("span");t.textContent=n+(p?"":" (no response)");c.appendChild(t);
+    const x=document.createElement("button");x.className="x";x.textContent="×";x.setAttribute("aria-label","Remove "+n);
+    x.onclick=()=>{P.list[P.sel]=cur().filter(y=>y!==n);savePty();renderParties();};
+    c.appendChild(x);chips.appendChild(c);
+  });
+  const list=$("plist");list.innerHTML="";
+  const members=cur().map(findRow).filter(Boolean);
+  if(!members.length){list.innerHTML='<div class="status">Add players above to see when they can all start.</div>';return;}
+  const grids=members.map(gridOf);
+  FULL.forEach((dn,d)=>{
+    const row=document.createElement("div");row.className="tc";
+    const h=document.createElement("h4");h.textContent=dn;
+    const body=document.createElement("div");body.className="names";
+    const ok=r=>grids.every(g=>g[r*7+d]);
+    let r=-1;for(let k=0;k<HOURS.length;k++)if(ok(k)){r=k;break;}
+    if(r>=0){
+      let q=r;while(q+1<HOURS.length&&ok(q+1))q++;
+      const a=document.createElement("b");a.className="e1";a.textContent=fmt(HOURS[r]);
+      const b=document.createElement("b");b.className="en";b.style.fontWeight="700";b.textContent=fmt(HOURS[q]+0.5);
+      body.append(a,document.createTextNode(" – "),b);
+    }else{
+      const away=members.filter((p,i)=>!grids[i].some((v,k)=>k%7===d&&v));
+      const m=document.createElement("span");m.style.color="var(--muted)";
+      m.textContent=away.length?"Not available: "+away.map(p=>p.name).join(", "):"No time when everyone overlaps";
+      body.appendChild(m);
+    }
+    row.append(h,body);list.appendChild(row);
+  });
+}
+$("psel").onchange=()=>{P.sel=$("psel").value;savePty();hideName();$("pmsg").textContent="";$("pst").textContent="";renderParties();};
+$("pnew").onclick=()=>showName("new");
+$("pren").onclick=()=>showName("rename");
+$("pok").onclick=applyName;
+$("pcancel").onclick=()=>{hideName();$("pmsg").textContent="";};
+$("pname").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();applyName();}});
+$("pdel").onclick=()=>{
+  if(!delArmed){delArmed=true;$("pdel").textContent="Tap again to delete";return;}
+  delete P.list[P.sel];
+  if(!Object.keys(P.list).length)P.list["Party 1"]=[];
+  P.sel=Object.keys(P.list)[0];savePty();hideName();renderParties();
+};
+$("padd").onclick=addPty;
+$("pin").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addPty();}});
+$("pclr").onclick=()=>{P.list[P.sel]=[];savePty();$("pst").textContent="";renderParties();};
+
+/* add everyone whose window covers a chosen day and start time */
+const mday=$("mday"),mtime=$("mtime");
+FULL.forEach((n,i)=>mday.appendChild(opt(i,n)));
+mday.value=String((new Date().getDay()+6)%7);
+HOURS.forEach((h,r)=>mtime.appendChild(opt(r,fmt(h))));
+mtime.value="2";
+function matchList(){const d=+mday.value,r=+mtime.value;return rows.filter(p=>gridOf(p)[r*7+d]);}
+function freshMatches(){
+  const inP=new Set(cur().map(x=>x.toLowerCase()));
+  return matchList().filter(p=>!inP.has(String(p.name).trim().toLowerCase()));
+}
+function renderMatch(){
+  const m=matchList(),f=freshMatches();
+  $("mmsg").textContent=m.length+" player"+(m.length===1?"":"s")+" available to start at "+fmt(HOURS[+mtime.value])+" on "+FULL[+mday.value]+" ("+f.length+" not yet in this party).";
+}
+mday.onchange=renderMatch;mtime.onchange=renderMatch;
+$("madd").onclick=()=>{
+  const m=matchList(),f=freshMatches();
+  if(!f.length){$("mmsg").textContent=m.length?"Everyone available at that time is already in this party.":"Nobody is available at that time.";return;}
+  f.sort((a,b)=>String(a.name).localeCompare(String(b.name))).forEach(p=>cur().push(String(p.name).trim()));
+  savePty();renderParties();
+  $("mmsg").textContent="Added "+f.length+" player"+(f.length===1?"":"s")+" to "+P.sel+".";
+};
+renderParties();
+
 /* ---------- boot ---------- */
-buildMine();renderResults();renderPlayers();renderTimes();
+buildMine();renderResults();renderPlayers();renderTimes();renderParty();
 async function loadRows(){
   if(!SHEET_URL)return false;
   try{
     const r=await fetch(SHEET_URL),a=await r.json();
     if(!Array.isArray(a))throw 0;
     rows=a.map(x=>Object.assign({id:String(x.name).trim().toLowerCase()},x));
-    renderResults();renderPlayers();renderTimes();$("offline").classList.add("hide");return true;
+    renderResults();renderPlayers();renderTimes();renderParty();$("offline").classList.add("hide");return true;
   }catch(e){$("offline").classList.remove("hide");return false;}
 }
 /* typing a name that is already in the sheet loads that raider's saved entry */
@@ -355,7 +593,7 @@ $("nm").addEventListener("change",()=>{
   if(typeof p.win==="string")setWin(parseWin(p.win));
 });
 if(!SHEET_URL)$("offline").classList.remove("hide");
-else{loadRows();setInterval(loadRows,30000);}
+else{loadRows();loadParties();setInterval(()=>{loadRows();loadParties();},30000);}
 </script>
 </body>
 </html>
