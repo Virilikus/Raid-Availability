@@ -67,6 +67,15 @@ th:first-child,.pn{text-align:left;position:sticky;left:0;background:var(--card)
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chip{display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--no);border-radius:99px;padding:3px 6px 3px 10px;font-size:13px}
 .chip .x{margin-left:4px;font-size:16px;line-height:1}
+#pchips{display:grid;gap:8px;margin-top:10px;grid-template-columns:repeat(var(--nc,4),minmax(165px,1fr));overflow-x:auto}
+.rcol{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.rcol h4{margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between}
+.rcol h4 span{color:var(--muted);font-weight:600}
+.rp{display:flex;align-items:center;font-size:13px;line-height:1.7;white-space:nowrap}
+.rp .rn{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.rp .pill{margin-left:6px;flex:none}
+.rp .x{margin-left:auto;font-size:16px;line-height:1;padding-left:6px}
+.rempty{color:var(--muted);font-size:13px}
 .hide{display:none}
 </style>
 </head>
@@ -166,6 +175,7 @@ th:first-child,.pn{text-align:left;position:sticky;left:0;background:var(--card)
       <button class="btn alt" id="pclr">Clear</button>
     </div>
     <div class="status" id="pst"></div>
+    <div class="status" id="psum" style="margin-top:2px"></div>
     <div class="chips" id="pchips"></div>
   </div>
   <div class="card">
@@ -496,19 +506,45 @@ function addPty(){
   if(cur().some(x=>x.toLowerCase()===nm.toLowerCase())){st.textContent=nm+" is already in this party.";return;}
   cur().push(nm);savePty();inp.value="";st.textContent="";renderParties();
 }
+const ROLE_ORDER={Tank:0,Healer:1,"Melee DPS":2,"Ranged DPS":3,DPS:4};
+const roleRank=p=>p&&ROLE_ORDER[p.role]!==undefined?ROLE_ORDER[p.role]:9;
+function byRole(a,b){
+  const pa=findRow(a),pb=findRow(b);
+  return roleRank(pa)-roleRank(pb)||String(pa?pa.cls||"":"").localeCompare(String(pb?pb.cls||"":""))||a.localeCompare(b);
+}
 function renderParty(){
   $("ptitle").textContent=P.sel;$("rtitle").textContent=P.sel;renderMatch();
   const dl=$("pdl");dl.innerHTML="";
   rows.map(p=>String(p.name)).sort((a,b)=>a.localeCompare(b)).forEach(n=>{const o=document.createElement("option");o.value=n;dl.appendChild(o);});
   const chips=$("pchips");chips.innerHTML="";
-  cur().forEach(n=>{
-    const p=findRow(n),c=document.createElement("span");c.className="chip";
-    if(p&&p.cls)c.appendChild(dot(p.cls));
-    const t=document.createElement("span");t.textContent=n+(p?"":" (no response)");c.appendChild(t);
-    const x=document.createElement("button");x.className="x";x.textContent="×";x.setAttribute("aria-label","Remove "+n);
-    x.onclick=()=>{P.list[P.sel]=cur().filter(y=>y!==n);savePty();renderParties();};
-    c.appendChild(x);chips.appendChild(c);
-  });
+  const cnt={};
+  cur().forEach(n=>{const p=findRow(n),k=p?(p.role||"Other"):"No response";cnt[k]=(cnt[k]||0)+1;});
+  $("psum").textContent=cur().length?cur().length+" player"+(cur().length===1?"":"s")+": "+Object.keys(cnt).sort((a,b)=>(ROLE_ORDER[a]!==undefined?ROLE_ORDER[a]:9)-(ROLE_ORDER[b]!==undefined?ROLE_ORDER[b]:9)).map(k=>cnt[k]+" "+k).join(" · "):"";
+  const COLS=["Tank","Healer","Melee DPS","Ranged DPS"],cols={},other=[];
+  COLS.forEach(k=>{cols[k]=[];});
+  cur().slice().sort(byRole).forEach(n=>{const p=findRow(n);(p&&cols[p.role]?cols[p.role]:other).push(n);});
+  const mk=(title,list)=>{
+    const col=document.createElement("div");col.className="rcol";
+    const h=document.createElement("h4"),tt=document.createElement("b"),ct=document.createElement("span");
+    tt.textContent=title;ct.textContent=list.length;h.append(tt,ct);col.appendChild(h);
+    if(!list.length){const e=document.createElement("div");e.className="rempty";e.textContent="—";col.appendChild(e);}
+    list.forEach(n=>{
+      const p=findRow(n),c=document.createElement("div");c.className="rp";
+      if(p&&p.cls)c.appendChild(dot(p.cls));
+      const t=document.createElement("span");t.className="rn";t.textContent=n+(p?"":" (no response)");c.appendChild(t);
+      if(p){
+        const txt=(p.cls||"")+(title==="Other"&&p.role?(p.cls?" · ":"")+p.role:"");
+        if(txt){const pl=document.createElement("span");pl.className="pill";pl.textContent=txt;c.appendChild(pl);}
+      }
+      const x=document.createElement("button");x.className="x";x.textContent="×";x.setAttribute("aria-label","Remove "+n);
+      x.onclick=()=>{P.list[P.sel]=cur().filter(y=>y!==n);savePty();renderParties();};
+      c.appendChild(x);col.appendChild(c);
+    });
+    return col;
+  };
+  COLS.forEach(k=>chips.appendChild(mk(k,cols[k])));
+  if(other.length)chips.appendChild(mk("Other",other));
+  chips.style.setProperty("--nc",other.length?5:4);
   const list=$("plist");list.innerHTML="";
   const members=cur().map(findRow).filter(Boolean);
   if(!members.length){list.innerHTML='<div class="status">Add players above to see when they can all start.</div>';return;}
