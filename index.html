@@ -67,7 +67,26 @@ th:first-child,.pn{text-align:left;position:sticky;left:0;background:var(--card)
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chip{display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--no);border-radius:99px;padding:3px 6px 3px 10px;font-size:13px}
 .chip .x{margin-left:4px;font-size:16px;line-height:1}
-#pchips{display:grid;gap:8px;margin-top:10px;grid-template-columns:repeat(var(--nc,4),minmax(190px,1fr));overflow-x:auto}
+#pchips{display:grid;gap:10px;margin-top:10px;grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1100px){#pchips{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:820px){#pchips{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){#pchips{grid-template-columns:minmax(0,1fr)}}
+.pb{background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.pb.over{border-color:#e0443e;background:rgba(224,68,62,.13)}
+.pb.dz{border-style:dashed;border-color:var(--accent)}
+.pbh{display:flex;justify-content:space-between;font-size:14px}
+.pbh span{color:var(--muted);font-weight:700}
+.pb.over .pbh span{color:#e0443e}
+.pbr{font-size:12px;color:var(--muted);margin:2px 0 6px;min-height:16px}
+.pw{font-size:12px;color:#e0443e;font-weight:700;margin-bottom:4px}
+.pr{display:flex;align-items:center;flex-wrap:wrap;font-size:13px;line-height:1.7;padding:2px 4px;border-radius:6px;cursor:grab;user-select:none;-webkit-user-select:none}
+.pr:hover{background:var(--no)}
+.pr.sel{background:var(--no);outline:2px solid var(--accent)}
+.pr .rn{white-space:nowrap}
+.pr .pill{margin-left:6px}
+.pr .x{margin-left:auto;font-size:16px;line-height:1;padding-left:6px}
+.pe{color:var(--muted);font-size:13px;padding:2px 4px}
+.mv{width:100%;margin-top:6px;padding:6px 8px;font-size:13px}
 .rcol{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
 .rcol h4{margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between}
 .rcol h4 span{color:var(--muted);font-weight:600}
@@ -479,11 +498,78 @@ async function loadParties(){
 const cur=()=>P.list[P.sel];
 localSave();
 const findRow=n=>rows.find(x=>String(x.name).trim().toLowerCase()===String(n).trim().toLowerCase());
-let nameMode="",delArmed=false;
+let nameMode="",delArmed=false,selName="";
+const PN=k=>(P.list[k]||[]).filter(x=>x!=="|");
+const ROLE_ORDER={Tank:0,Healer:1,"Melee DPS":2,"Ranged DPS":3,DPS:4};
+const roleRank=p=>p&&ROLE_ORDER[p.role]!==undefined?ROLE_ORDER[p.role]:9;
+function byRole(a,b){
+  const pa=findRow(a),pb=findRow(b);
+  return roleRank(pa)-roleRank(pb)||String(pa?pa.cls||"":"").localeCompare(String(pb?pb.cls||"":""))||a.localeCompare(b);
+}
+
+/* ---- party blocks: groups of up to 5 (one extra allowed), at most 8 blocks ----
+   A raid party is stored as a flat list of names; a "|" entry separates the blocks. */
+function fit(g){
+  g=g.map(x=>x.slice());
+  const T=g.reduce((a,x)=>a+x.length,0),nb=Math.min(8,Math.max(1,Math.ceil(T/5)));
+  while(g.length<nb)g.push([]);
+  const spill=[];
+  for(let i=g.length-1;i>=nb;i--)spill.push(...g[i]);
+  g.length=nb;
+  for(let i=0;i<nb;i++)while(g[i].length>6)spill.push(g[i].pop());
+  spill.forEach(n=>{
+    let j=g.findIndex(x=>x.length<5);if(j<0)j=g.findIndex(x=>x.length<6);if(j<0)j=nb-1;
+    g[j].push(n);
+  });
+  return g;
+}
+function layout(k){
+  const raw=P.list[k]||[],names=raw.filter(x=>x!=="|");
+  let g;
+  if(!raw.includes("|")){
+    if(names.length>5){const s=names.slice().sort(byRole);g=[];for(let i=0;i<s.length;i+=5)g.push(s.slice(i,i+5));}
+    else g=[names];
+  }else{g=[[]];raw.forEach(t=>{if(t==="|")g.push([]);else g[g.length-1].push(t);});}
+  return fit(g);
+}
+function serialize(g){const raw=[];g.forEach((x,i)=>{if(i)raw.push("|");raw.push(...x);});return raw;}
+function commit(g){P.list[P.sel]=serialize(fit(g));savePty();renderParties();}
+function placeNew(g,name){
+  const T=g.reduce((a,x)=>a+x.length,0)+1,nb=Math.min(8,Math.max(1,Math.ceil(T/5)));
+  while(g.length<nb)g.push([]);
+  let j=g.findIndex((x,i)=>i<nb&&x.length<5);
+  if(j<0)j=g.findIndex((x,i)=>i<nb&&x.length<6);
+  if(j<0)return false;
+  g[j].push(name);return true;
+}
+function addNames(list){
+  const g=layout(P.sel).map(x=>x.slice());
+  const have=new Set([].concat(...g).map(x=>x.toLowerCase()));
+  let added=0,full=false;
+  for(const n of list){
+    if(have.has(n.toLowerCase()))continue;
+    if(!placeNew(g,n)){full=true;break;}
+    have.add(n.toLowerCase());added++;
+  }
+  if(added)commit(g);
+  return {added,full};
+}
+function movePlayer(name,to){
+  const g=layout(P.sel).map(x=>x.slice()),from=g.findIndex(x=>x.includes(name));
+  if(from<0||from===to||to<0||to>=g.length)return;
+  if(g[to].length>=6){$("pst").textContent="Party "+(to+1)+" is full. A party can hold 5, plus one extra at most.";return;}
+  g[from]=g[from].filter(x=>x!==name);g[to].push(name);
+  selName="";$("pst").textContent="";commit(g);
+}
+function removePlayer(name){
+  const g=layout(P.sel).map(x=>x.filter(y=>y!==name));
+  if(selName===name)selName="";
+  commit(g);
+}
 
 function renderParties(){
   const s=$("psel");s.innerHTML="";
-  Object.keys(P.list).forEach(k=>s.appendChild(opt(k,k+" ("+P.list[k].length+")")));
+  Object.keys(P.list).forEach(k=>s.appendChild(opt(k,k+" ("+PN(k).length+")")));
   s.value=P.sel;delArmed=false;$("pdel").textContent="Delete";renderParty();
 }
 function showName(mode){
@@ -499,7 +585,7 @@ function applyName(){
   if(dup){msg.textContent="A party with that name already exists.";return;}
   if(nameMode==="new"){P.list[v]=[];P.sel=v;}
   else{renameHint={from:P.sel,to:v};const o={};Object.keys(P.list).forEach(k=>{o[k===P.sel?v:k]=P.list[k];});P.list=o;P.sel=v;}
-  savePty();hideName();msg.textContent="";renderParties();
+  selName="";savePty();hideName();msg.textContent="";renderParties();
 }
 function addPty(){
   const inp=$("pin"),v=inp.value.trim(),st=$("pst");
@@ -507,54 +593,65 @@ function addPty(){
   const p=findRow(v);
   if(!p){st.textContent="No response from “"+v+"” yet. Check the spelling.";return;}
   const nm=String(p.name).trim();
-  if(cur().some(x=>x.toLowerCase()===nm.toLowerCase())){st.textContent=nm+" is already in this party.";return;}
-  cur().push(nm);savePty();inp.value="";st.textContent="";renderParties();
+  if(PN(P.sel).some(x=>x.toLowerCase()===nm.toLowerCase())){st.textContent=nm+" is already in this party.";return;}
+  const r=addNames([nm]);
+  if(!r.added){st.textContent="No room left: all 8 parties are full.";return;}
+  inp.value="";st.textContent="";
 }
-const ROLE_ORDER={Tank:0,Healer:1,"Melee DPS":2,"Ranged DPS":3,DPS:4};
-const roleRank=p=>p&&ROLE_ORDER[p.role]!==undefined?ROLE_ORDER[p.role]:9;
-function byRole(a,b){
-  const pa=findRow(a),pb=findRow(b);
-  return roleRank(pa)-roleRank(pb)||String(pa?pa.cls||"":"").localeCompare(String(pb?pb.cls||"":""))||a.localeCompare(b);
+const ROLE_ABBR=[["T","Tank"],["H","Healer"],["M","Melee DPS"],["R","Ranged DPS"],["D","DPS"]];
+function roleLine(grp){
+  const c={};grp.forEach(n=>{const p=findRow(n);const r=p?p.role:"";c[r]=(c[r]||0)+1;});
+  return ROLE_ABBR.filter(a=>c[a[1]]).map(a=>c[a[1]]+a[0]).join(" · ");
 }
 function renderParty(){
   $("ptitle").textContent=P.sel;$("rtitle").textContent=P.sel;renderMatch();
   const dl=$("pdl");dl.innerHTML="";
   rows.map(p=>String(p.name)).sort((a,b)=>a.localeCompare(b)).forEach(n=>{const o=document.createElement("option");o.value=n;dl.appendChild(o);});
-  const chips=$("pchips");chips.innerHTML="";
+  const g=layout(P.sel),nm=[].concat(...g);
+  if(selName&&!nm.includes(selName))selName="";
   const cnt={};
-  cur().forEach(n=>{const p=findRow(n),k=p?(p.role||"Other"):"No response";cnt[k]=(cnt[k]||0)+1;});
-  $("psum").textContent=cur().length?cur().length+" player"+(cur().length===1?"":"s")+": "+Object.keys(cnt).sort((a,b)=>(ROLE_ORDER[a]!==undefined?ROLE_ORDER[a]:9)-(ROLE_ORDER[b]!==undefined?ROLE_ORDER[b]:9)).map(k=>cnt[k]+" "+k).join(" · "):"";
+  nm.forEach(n=>{const p=findRow(n),k=p?(p.role||"Other"):"No response";cnt[k]=(cnt[k]||0)+1;});
+  $("psum").textContent=nm.length?nm.length+" player"+(nm.length===1?"":"s")+": "+Object.keys(cnt).sort((a,b)=>(ROLE_ORDER[a]!==undefined?ROLE_ORDER[a]:9)-(ROLE_ORDER[b]!==undefined?ROLE_ORDER[b]:9)).map(k=>cnt[k]+" "+k).join(" · "):"";
   const cc={};Object.keys(CLS).forEach(k=>{cc[k]=0;});
-  cur().forEach(n=>{const p=findRow(n);if(p&&p.cls&&cc[p.cls]!==undefined)cc[p.cls]++;});
+  nm.forEach(n=>{const p=findRow(n);if(p&&p.cls&&cc[p.cls]!==undefined)cc[p.cls]++;});
   const cbox=$("pcls");cbox.innerHTML="";
-  if(cur().length)Object.keys(cc).forEach(k=>{const s=document.createElement("span");s.className="cc"+(cc[k]?"":" zero");s.appendChild(dot(k));s.append(k+" "+cc[k]);cbox.appendChild(s);});
-  const COLS=["Tank","Healer","Melee DPS","Ranged DPS"],cols={},other=[];
-  COLS.forEach(k=>{cols[k]=[];});
-  cur().slice().sort(byRole).forEach(n=>{const p=findRow(n);(p&&cols[p.role]?cols[p.role]:other).push(n);});
-  const mk=(title,list)=>{
-    const col=document.createElement("div");col.className="rcol";
-    const h=document.createElement("h4"),tt=document.createElement("b"),ct=document.createElement("span");
-    tt.textContent=title;ct.textContent=list.length;h.append(tt,ct);col.appendChild(h);
-    if(!list.length){const e=document.createElement("div");e.className="rempty";e.textContent="—";col.appendChild(e);}
-    list.forEach(n=>{
-      const p=findRow(n),c=document.createElement("div");c.className="rp";
-      if(p&&p.cls)c.appendChild(dot(p.cls));
-      const t=document.createElement("span");t.className="rn";t.textContent=n+(p?"":" (no response)");c.appendChild(t);
-      if(p){
-        const txt=(p.cls||"")+(title==="Other"&&p.role?(p.cls?" · ":"")+p.role:"");
-        if(txt){const pl=document.createElement("span");pl.className="pill";pl.textContent=txt;c.appendChild(pl);}
-      }
+  if(nm.length)Object.keys(cc).forEach(k=>{const s=document.createElement("span");s.className="cc"+(cc[k]?"":" zero");s.appendChild(dot(k));s.append(k+" "+cc[k]);cbox.appendChild(s);});
+  if(selName)$("pst").textContent="Selected "+selName+". Tap “Move here” on a party, or drag the player onto one.";
+
+  const box=$("pchips");box.innerHTML="";
+  g.forEach((grp,gi)=>{
+    const b=document.createElement("div");b.className="pb"+(grp.length>5?" over":"");
+    const h=document.createElement("div");h.className="pbh";
+    const t=document.createElement("b");t.textContent="Party "+(gi+1);
+    const c=document.createElement("span");c.textContent=grp.length+"/5";
+    h.append(t,c);b.appendChild(h);
+    const rl=document.createElement("div");rl.className="pbr";rl.textContent=roleLine(grp);b.appendChild(rl);
+    if(grp.length>5){const w=document.createElement("div");w.className="pw";w.textContent="Too many players (max 5)";b.appendChild(w);}
+    if(!grp.length){const e=document.createElement("div");e.className="pe";e.textContent="Empty";b.appendChild(e);}
+    grp.slice().sort(byRole).forEach(n=>{
+      const p=findRow(n),r=document.createElement("div");r.className="pr"+(selName===n?" sel":"");
+      r.draggable=true;
+      r.addEventListener("dragstart",e=>{e.dataTransfer.setData("text/plain",n);e.dataTransfer.effectAllowed="move";});
+      r.onclick=()=>{selName=selName===n?"":n;if(!selName)$("pst").textContent="";renderParty();};
+      if(p&&p.cls)r.appendChild(dot(p.cls));
+      const s=document.createElement("span");s.className="rn";s.textContent=n+(p?"":" (no response)");r.appendChild(s);
+      if(p){const txt=(p.cls?p.cls+" · ":"")+(p.role||"");if(txt){const pl=document.createElement("span");pl.className="pill";pl.textContent=txt;r.appendChild(pl);}}
       const x=document.createElement("button");x.className="x";x.textContent="×";x.setAttribute("aria-label","Remove "+n);
-      x.onclick=()=>{P.list[P.sel]=cur().filter(y=>y!==n);savePty();renderParties();};
-      c.appendChild(x);col.appendChild(c);
+      x.onclick=e=>{e.stopPropagation();removePlayer(n);};
+      r.appendChild(x);b.appendChild(r);
     });
-    return col;
-  };
-  COLS.forEach(k=>chips.appendChild(mk(k,cols[k])));
-  if(other.length)chips.appendChild(mk("Other",other));
-  chips.style.setProperty("--nc",other.length?5:4);
+    if(selName&&!grp.includes(selName)){
+      const mv=document.createElement("button");mv.className="btn alt mv";mv.textContent="Move "+selName+" here";
+      mv.disabled=grp.length>=6;mv.onclick=()=>movePlayer(selName,gi);b.appendChild(mv);
+    }
+    b.addEventListener("dragover",e=>{e.preventDefault();b.classList.add("dz");});
+    b.addEventListener("dragleave",()=>b.classList.remove("dz"));
+    b.addEventListener("drop",e=>{e.preventDefault();b.classList.remove("dz");movePlayer(e.dataTransfer.getData("text/plain"),gi);});
+    box.appendChild(b);
+  });
+
   const list=$("plist");list.innerHTML="";
-  const members=cur().map(findRow).filter(Boolean);
+  const members=nm.map(findRow).filter(Boolean);
   if(!members.length){list.innerHTML='<div class="status">Add players above to see when they can all start.</div>';return;}
   const grids=members.map(gridOf);
   FULL.forEach((dn,d)=>{
@@ -577,7 +674,7 @@ function renderParty(){
     row.append(h,body);list.appendChild(row);
   });
 }
-$("psel").onchange=()=>{P.sel=$("psel").value;savePty();hideName();$("pmsg").textContent="";$("pst").textContent="";renderParties();};
+$("psel").onchange=()=>{P.sel=$("psel").value;selName="";savePty();hideName();$("pmsg").textContent="";$("pst").textContent="";renderParties();};
 $("pnew").onclick=()=>showName("new");
 $("pren").onclick=()=>showName("rename");
 $("pok").onclick=applyName;
@@ -587,11 +684,11 @@ $("pdel").onclick=()=>{
   if(!delArmed){delArmed=true;$("pdel").textContent="Tap again to delete";return;}
   delete P.list[P.sel];
   if(!Object.keys(P.list).length)P.list["Party 1"]=[];
-  P.sel=Object.keys(P.list)[0];savePty();hideName();renderParties();
+  P.sel=Object.keys(P.list)[0];selName="";savePty();hideName();renderParties();
 };
 $("padd").onclick=addPty;
 $("pin").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addPty();}});
-$("pclr").onclick=()=>{P.list[P.sel]=[];savePty();$("pst").textContent="";renderParties();};
+$("pclr").onclick=()=>{P.list[P.sel]=[];selName="";savePty();$("pst").textContent="";renderParties();};
 
 /* add everyone whose window covers a chosen day and start time */
 const mday=$("mday"),mtime=$("mtime");
@@ -601,7 +698,7 @@ HOURS.forEach((h,r)=>mtime.appendChild(opt(r,fmt(h))));
 mtime.value="2";
 function matchList(){const d=+mday.value,r=+mtime.value;return rows.filter(p=>gridOf(p)[r*7+d]);}
 function freshMatches(){
-  const inP=new Set(cur().map(x=>x.toLowerCase()));
+  const inP=new Set(PN(P.sel).map(x=>x.toLowerCase()));
   return matchList().filter(p=>!inP.has(String(p.name).trim().toLowerCase()));
 }
 function renderMatch(){
@@ -612,9 +709,8 @@ mday.onchange=renderMatch;mtime.onchange=renderMatch;
 $("madd").onclick=()=>{
   const m=matchList(),f=freshMatches();
   if(!f.length){$("mmsg").textContent=m.length?"Everyone available at that time is already in this party.":"Nobody is available at that time.";return;}
-  f.sort((a,b)=>String(a.name).localeCompare(String(b.name))).forEach(p=>cur().push(String(p.name).trim()));
-  savePty();renderParties();
-  $("mmsg").textContent="Added "+f.length+" player"+(f.length===1?"":"s")+" to "+P.sel+".";
+  const r=addNames(f.sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(p=>String(p.name).trim()));
+  $("mmsg").textContent=(r.added?"Added "+r.added+" player"+(r.added===1?"":"s")+" to "+P.sel+".":"No room left: all 8 parties are full.")+(r.full&&r.added?" Some players didn’t fit.":"");
 };
 renderParties();
 
