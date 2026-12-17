@@ -76,6 +76,9 @@ th:first-child,.pn{text-align:left;position:sticky;left:0;background:var(--card)
 .rp .pill{margin-left:6px;flex:none}
 .rp .x{margin-left:auto;font-size:16px;line-height:1;padding-left:6px}
 .rempty{color:var(--muted);font-size:13px}
+.ccs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.cc{display:inline-flex;align-items:center;font-size:12px;font-weight:600;padding:2px 10px 2px 8px;border:1px solid var(--line);border-radius:99px;background:var(--no)}
+.cc.zero{opacity:.45}
 .hide{display:none}
 </style>
 </head>
@@ -176,6 +179,7 @@ th:first-child,.pn{text-align:left;position:sticky;left:0;background:var(--card)
     </div>
     <div class="status" id="pst"></div>
     <div class="status" id="psum" style="margin-top:2px"></div>
+    <div class="ccs" id="pcls"></div>
     <div class="chips" id="pchips"></div>
   </div>
   <div class="card">
@@ -520,6 +524,10 @@ function renderParty(){
   const cnt={};
   cur().forEach(n=>{const p=findRow(n),k=p?(p.role||"Other"):"No response";cnt[k]=(cnt[k]||0)+1;});
   $("psum").textContent=cur().length?cur().length+" player"+(cur().length===1?"":"s")+": "+Object.keys(cnt).sort((a,b)=>(ROLE_ORDER[a]!==undefined?ROLE_ORDER[a]:9)-(ROLE_ORDER[b]!==undefined?ROLE_ORDER[b]:9)).map(k=>cnt[k]+" "+k).join(" · "):"";
+  const cc={};Object.keys(CLS).forEach(k=>{cc[k]=0;});
+  cur().forEach(n=>{const p=findRow(n);if(p&&p.cls&&cc[p.cls]!==undefined)cc[p.cls]++;});
+  const cbox=$("pcls");cbox.innerHTML="";
+  if(cur().length)Object.keys(cc).forEach(k=>{const s=document.createElement("span");s.className="cc"+(cc[k]?"":" zero");s.appendChild(dot(k));s.append(k+" "+cc[k]);cbox.appendChild(s);});
   const COLS=["Tank","Healer","Melee DPS","Ranged DPS"],cols={},other=[];
   COLS.forEach(k=>{cols[k]=[];});
   cur().slice().sort(byRole).forEach(n=>{const p=findRow(n);(p&&cols[p.role]?cols[p.role]:other).push(n);});
